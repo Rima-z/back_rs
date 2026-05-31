@@ -350,7 +350,6 @@ function getSeverityColor(s: UiSeverity) {
   }
 }
 
-// Couleur IFC selon l'anomalie la plus sévère de la pièce
 function anomalyToHex(severity: UiSeverity): number {
   switch (severity) {
     case 'critical': return 0xe53e3e;
@@ -361,7 +360,6 @@ function anomalyToHex(severity: UiSeverity): number {
   }
 }
 
-// Retourne la sévérité la plus élevée d'une liste d'anomalies
 function worstSeverity(anomalies: AnomalyDto[]): UiSeverity {
   const order: UiSeverity[] = ['critical', 'high', 'medium', 'low', 'unknown'];
   for (const s of order) {
@@ -435,7 +433,6 @@ function AnomalyCard({
   return (
     <div className={`rounded-2xl border border-l-4 ${severity === 'critical' ? 'border-l-red-400' : severity === 'high' ? 'border-l-orange-400' : severity === 'medium' ? 'border-l-amber-400' : 'border-l-sky-400'} border-zinc-100 bg-white/90 shadow-sm`}>
       <div className="p-4">
-        {/* Badges */}
         <div className="mb-2 flex flex-wrap items-center gap-1.5">
           <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${colors.badge}`}>
             <span className={`h-1.5 w-1.5 rounded-full ${colors.dot}`} />
@@ -448,17 +445,14 @@ function AnomalyCard({
           <span className="ml-auto text-xs text-zinc-400">{formatDate(anomaly.detected_at)}</span>
         </div>
 
-        {/* Détail */}
         <p className="text-xs leading-relaxed text-zinc-700">{anomaly.detail ?? 'Aucun détail.'}</p>
 
-        {/* Métriques */}
         <div className="mt-2 flex flex-wrap gap-3 text-xs text-zinc-500">
           {anomaly.sensor_id && <span>Capteur : <span className="font-medium text-zinc-700">{anomaly.sensor_id}</span></span>}
           {anomaly.value !== null && anomaly.value !== undefined && <span>Valeur : <span className="font-medium text-zinc-700">{Number(anomaly.value).toFixed(2)}</span></span>}
           {anomaly.z_score !== null && anomaly.z_score !== undefined && <span>Z-score : <span className="font-medium text-zinc-700">{Number(anomaly.z_score).toFixed(2)}</span></span>}
         </div>
 
-        {/* Actions */}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {actions.length > 0 && (
             <button
@@ -488,7 +482,6 @@ function AnomalyCard({
         </div>
       </div>
 
-      {/* Bloc mesures expandable */}
       {expanded && actions.length > 0 && (
         <div className={`mx-4 mb-4 rounded-xl border p-3 ${colors.action}`}>
           <p className="mb-2 flex items-center gap-1 text-xs font-semibold uppercase tracking-wider opacity-70">
@@ -517,25 +510,31 @@ export function BuildingView() {
   const sceneRef            = useRef<THREE.Scene | null>(null);
   const cameraRef           = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef         = useRef<OrbitControls | null>(null);
-   const animFrameRef        = useRef<number>(0);
-   const ifcModelRef         = useRef<IfcModel | null>(null);
-   const spaceExpressIdMapRef = useRef<Map<string, number[]>>(new Map());
-   const spaceGlobalIdToExpressIdRef = useRef<Map<string, number>>(new Map());
-   const spaceGlobalIdToContainedExpressIdsRef = useRef<Map<string, number[]>>(new Map());
-   const selectedSubsetRef   = useRef<THREE.Mesh | null>(null);
-   const modelBoxRef         = useRef<THREE.Box3 | null>(null);
-   const cameraTweenRef      = useRef<CameraTween | null>(null);
-   const originalMaterialsRef = useRef<any>(null);
+  const animFrameRef        = useRef<number>(0);
+  const ifcModelRef         = useRef<IfcModel | null>(null);
+  const spaceExpressIdMapRef = useRef<Map<string, number[]>>(new Map());
+  const spaceGlobalIdToExpressIdRef = useRef<Map<string, number>>(new Map());
+  const spaceGlobalIdToContainedExpressIdsRef = useRef<Map<string, number[]>>(new Map());
+  const selectedSubsetRef   = useRef<THREE.Mesh | null>(null);
+  const modelBoxRef         = useRef<THREE.Box3 | null>(null);
+  const cameraTweenRef      = useRef<CameraTween | null>(null);
+  const originalMaterialsRef = useRef<any>(null);
 
-   // Matériaux de sélection : normal (orange) et anomalie (rouge)
-   const selectionMaterialRef = useRef(
-     new THREE.MeshBasicMaterial({ color: 0xf5a623, transparent: true, opacity: 0.35, depthTest: true, depthWrite: false, side: THREE.DoubleSide })
-   );
-   const anomalyMaterialRef = useRef(
-     new THREE.MeshBasicMaterial({ color: 0xe53e3e, transparent: true, opacity: 0.35, depthTest: true, depthWrite: false, side: THREE.DoubleSide })
-   );
-  // Map roomName → matériau de surbrillance anomalie (un subset par pièce anomale)
+  const selectionMaterialRef = useRef(
+    new THREE.MeshBasicMaterial({ color: 0xf5a623, transparent: true, opacity: 0.35, depthTest: true, depthWrite: false, side: THREE.DoubleSide })
+  );
+  const anomalyMaterialRef = useRef(
+    new THREE.MeshBasicMaterial({ color: 0xe53e3e, transparent: true, opacity: 0.35, depthTest: true, depthWrite: false, side: THREE.DoubleSide })
+  );
+
+  // Map roomName → subset mesh anomalie
   const anomalySubsetsRef = useRef<Map<string, THREE.Mesh>>(new Map());
+
+  // ── REFS STABLES pour couper les dépendances croisées entre les deux useEffects 3D ──
+  // Ces refs permettent à chaque useEffect de lire l'état courant de l'autre
+  // sans le mettre dans ses dépendances (ce qui causerait des re-runs en cascade).
+  const anomalyByRoomRef  = useRef<Map<string, AnomalyDto[]>>(new Map());
+  const selectedRoomRef   = useRef<string | null>(null);
 
   const [rooms, setRooms] = useState<Map<string, RoomSensorData>>(() => {
     const m = new Map<string, RoomSensorData>();
@@ -571,6 +570,22 @@ export function BuildingView() {
       });
     return map;
   }, [allAnomalies]);
+
+  // ── Synchronisation des refs stables ─────────────────────────
+  // On garde les refs à jour à chaque render sans déclencher d'effets 3D.
+  useEffect(() => {
+    anomalyByRoomRef.current = anomalyByRoom;
+  }, [anomalyByRoom]);
+
+  // selectedRoomRef est mis à jour dans selectRoom() (voir ci-dessous),
+  // pas via useEffect, pour être synchrone avec le setState.
+
+  // ── Helper de sélection (maintient la ref synchronisée) ──────
+  const selectRoom = (roomName: string | null, globalId: string | null) => {
+    selectedRoomRef.current = roomName;
+    setSelectedRoom(roomName);
+    setSelectedSpaceGlobalId(globalId);
+  };
 
   // Fetch anomalies toutes les 30s
   useEffect(() => {
@@ -753,18 +768,17 @@ export function BuildingView() {
       } catch {
         spaceGlobalIdToContainedExpressIdsRef.current.clear();
       }
-       loader.load('/models/otc.enriched.ifc', async (ifc) => {
-         if (isDisposed) return;
-         try {
-           const ifcModel = ifc as IfcModel;
-           ifcModelRef.current = ifcModel;
-           // Store the original materials for later use when selecting a room
-           if (originalMaterialsRef.current === null) {
-             originalMaterialsRef.current = ifcModel.material;
-           }
-           spaceExpressIdMapRef.current.clear();
-           spaceGlobalIdToExpressIdRef.current.clear();
-           scene.add(ifcModel);
+      loader.load('/models/otc.enriched.ifc', async (ifc) => {
+        if (isDisposed) return;
+        try {
+          const ifcModel = ifc as IfcModel;
+          ifcModelRef.current = ifcModel;
+          if (originalMaterialsRef.current === null) {
+            originalMaterialsRef.current = ifcModel.material;
+          }
+          spaceExpressIdMapRef.current.clear();
+          spaceGlobalIdToExpressIdRef.current.clear();
+          scene.add(ifcModel);
 
           const spaces = await ifcModel.ifcManager.getAllItemsOfType(ifcModel.modelID, IFCSPACE, true);
           spaces.forEach(space => {
@@ -818,8 +832,9 @@ export function BuildingView() {
   }, []);
 
   // ── Surbrillance des pièces anomales dans le modèle IFC ───────
-  // Dès que les anomalies changent ou que le modèle est chargé,
-  // on recolore toutes les pièces anomales en rouge/orange dans le modèle
+  // Dépendances : [anomalyByRoom, modelStatus] UNIQUEMENT.
+  // selectedRoom est lu via selectedRoomRef pour ne pas déclencher cet effet
+  // lors d'un simple clic sur une pièce.
   useEffect(() => {
     const ifcModel = ifcModelRef.current;
     const scene    = sceneRef.current;
@@ -831,19 +846,18 @@ export function BuildingView() {
     });
     anomalySubsetsRef.current.clear();
 
-    // Créer un subset rouge pour chaque pièce anomale
+    // Recréer un subset coloré pour chaque pièce anomale
     anomalyByRoom.forEach((anomalies, roomName) => {
       if (anomalies.length === 0) return;
       const severity = worstSeverity(anomalies);
       const color    = anomalyToHex(severity);
 
-       const mat = new THREE.MeshBasicMaterial({
-         color, transparent: true, opacity: 0.35,
-         depthTest: true, depthWrite: false,
-       });
+      const mat = new THREE.MeshBasicMaterial({
+        color, transparent: true, opacity: 0.35,
+        depthTest: true, depthWrite: false,
+      });
 
-      const candidates = [roomName];
-      const expressIds = getExpressIdsForCandidates(spaceExpressIdMapRef.current, candidates);
+      const expressIds = getExpressIdsForCandidates(spaceExpressIdMapRef.current, [roomName]);
       if (expressIds.length === 0) return;
 
       try {
@@ -855,13 +869,18 @@ export function BuildingView() {
           removePrevious: false,
           customID: `anomaly-${roomName}`,
         });
-        subset.visible = !selectedRoom;
+        // Lire la sélection courante via la ref (synchrone, pas de stale closure)
+        subset.visible = !selectedRoomRef.current;
         anomalySubsetsRef.current.set(roomName, subset);
       } catch { /* pièce sans géométrie */ }
     });
-  }, [anomalyByRoom, modelStatus, selectedRoom]);
+  // ✅ selectedRoom N'EST PAS dans les dépendances : on utilise selectedRoomRef
+  }, [anomalyByRoom, modelStatus]);
 
   // ── Sélection d'une pièce + mode fantôme ─────────────────────
+  // Dépendances : tout SAUF anomalyByRoom (lu via anomalyByRoomRef).
+  // Cela évite que le polling des anomalies (30s) ne re-déclenche cet effet
+  // et ne perturbe la sélection en cours.
   const roomToIfcCandidates = useMemo(() => {
     const map = new Map<string, string[]>();
     if (spaceFloorMap.length === 0) {
@@ -899,14 +918,16 @@ export function BuildingView() {
     ifcModel.visible = true;
 
     if (selectedRoom) {
+      // Mode fantôme : rendre le modèle semi-transparent
       baseMaterials.forEach(mat => { mat.transparent = true; mat.opacity = 0.14; mat.depthWrite = false; mat.needsUpdate = true; });
+      // Cacher tous les subsets d'anomalie (la pièce sélectionnée sera mise en avant seule)
+      anomalySubsetsRef.current.forEach((subset) => { subset.visible = false; });
     } else {
+      // Retour à l'état normal
       baseMaterials.forEach(mat => { mat.transparent = false; mat.opacity = 1.0; mat.depthWrite = true; mat.needsUpdate = true; });
+      // Réafficher tous les subsets d'anomalie
+      anomalySubsetsRef.current.forEach((subset) => { subset.visible = true; });
     }
-
-    anomalySubsetsRef.current.forEach((subset) => {
-      subset.visible = !selectedRoom;
-    });
 
     const selectedIfcMapping = selectedSpaceGlobalId
       ? spaceFloorMap.find(s => s.spaceGlobalId === selectedSpaceGlobalId)
@@ -916,7 +937,7 @@ export function BuildingView() {
         ? getSpaceRoomCandidates(selectedIfcMapping)
         : (roomToIfcCandidates.get(selectedRoom) ?? [selectedRoom])
       : [];
-    const globalIds     = selectedRoom
+    const globalIds = selectedRoom
       ? selectedSpaceGlobalId
         ? [selectedSpaceGlobalId]
         : (roomToGlobalIds.get(selectedRoom) ?? [])
@@ -925,76 +946,72 @@ export function BuildingView() {
     const selectedExpressId = selectedSpaceGlobalId
       ? spaceGlobalIdToExpressIdRef.current.get(selectedSpaceGlobalId)
       : undefined;
-    const selectedContainedExpressIds = selectedSpaceGlobalId
-      ? spaceGlobalIdToContainedExpressIdsRef.current.get(selectedSpaceGlobalId) ?? []
-      : [];
     const selectedExpressIds = selectedRoom
       ? selectedExpressId !== undefined
         ? [selectedExpressId]
         : getExpressIdsForCandidates(spaceExpressIdMapRef.current, [...globalIds, ...ifcCandidates, selectedRoom])
       : [];
 
-     ifcModel.ifcManager.removeSubset(ifcModel.modelID, undefined, 'selected-space');
-     if (selectedSubsetRef.current) {
-       selectedSubsetRef.current.parent?.remove(selectedSubsetRef.current);
-       selectedSubsetRef.current.geometry?.dispose();
-       if (selectedSubsetRef.current.userData?.customMaterial) {
-         selectedSubsetRef.current.userData.customMaterial.dispose();
-       }
-       selectedSubsetRef.current = null;
-     }
+    // Nettoyer le subset de sélection précédent
+    ifcModel.ifcManager.removeSubset(ifcModel.modelID, undefined, 'selected-space');
+    if (selectedSubsetRef.current) {
+      selectedSubsetRef.current.parent?.remove(selectedSubsetRef.current);
+      selectedSubsetRef.current.geometry?.dispose();
+      if (selectedSubsetRef.current.userData?.customMaterial) {
+        selectedSubsetRef.current.userData.customMaterial.dispose();
+      }
+      selectedSubsetRef.current = null;
+    }
 
-     if (selectedRoom && selectedExpressIds.length > 0) {
-       const hasAnomaly = (anomalyByRoom.get(selectedRoom) ?? []).length > 0;
-       const severity   = worstSeverity(anomalyByRoom.get(selectedRoom) ?? []);
+    if (selectedRoom && selectedExpressIds.length > 0) {
+      // ✅ Lire les anomalies via la ref, pas via la variable d'état
+      const roomAnoms  = anomalyByRoomRef.current.get(selectedRoom) ?? [];
+      const hasAnomaly = roomAnoms.length > 0;
+      const severity   = worstSeverity(roomAnoms);
 
-       // Couleur de sélection : rouge si anomalie, orange sinon
-       selectionMaterialRef.current.color.setHex(hasAnomaly ? anomalyToHex(severity) : 0xf5a623);
-       selectionMaterialRef.current.needsUpdate = true;
+      selectionMaterialRef.current.color.setHex(hasAnomaly ? anomalyToHex(severity) : 0xf5a623);
+      selectionMaterialRef.current.needsUpdate = true;
 
-        try {
-          let materialToUse;
-          if (originalMaterialsRef.current) {
-            const originalMaterial = originalMaterialsRef.current;
-            // Clone the material to preserve original appearance
-            if (Array.isArray(originalMaterial)) {
-              materialToUse = originalMaterial[0].clone();
-            } else {
-              materialToUse = originalMaterial.clone();
-            }
-            // Ensure the selected room is fully visible (opaque)
-            materialToUse.opacity = 1.0;
-            materialToUse.needsUpdate = true;
+      try {
+        let materialToUse;
+        if (originalMaterialsRef.current) {
+          const originalMaterial = originalMaterialsRef.current;
+          if (Array.isArray(originalMaterial)) {
+            materialToUse = originalMaterial[0].clone();
           } else {
-            // Fallback to a visible material if we don't have original materials
-            selectionMaterialRef.current.color.setHex(0xffffff); // white
-            selectionMaterialRef.current.opacity = 1.0;
-            selectionMaterialRef.current.needsUpdate = true;
-            materialToUse = selectionMaterialRef.current;
+            materialToUse = originalMaterial.clone();
           }
+          materialToUse.opacity = 1.0;
+          materialToUse.needsUpdate = true;
+        } else {
+          selectionMaterialRef.current.color.setHex(0xffffff);
+          selectionMaterialRef.current.opacity = 1.0;
+          selectionMaterialRef.current.needsUpdate = true;
+          materialToUse = selectionMaterialRef.current;
+        }
 
-          const subset = createMeshForExpressIds(ifcModel, selectedExpressIds, materialToUse);
-          if (!subset) {
-            setSelectedRoomHasGeometry(false);
-            return;
-          }
-          // Store the material we created (if it's a clone) so we can dispose it later
-          if (materialToUse !== selectionMaterialRef.current && materialToUse.userData?.clone === undefined) {
-            subset.userData.customMaterial = materialToUse;
-          }
-          scene.add(subset);
-          selectedSubsetRef.current = subset;
-          const box = new THREE.Box3().setFromObject(subset);
-          const hasGeometry = !box.isEmpty();
-          setSelectedRoomHasGeometry(hasGeometry);
-          if (hasGeometry) focusCameraOnBox(box, 1.45);
-        } catch { setSelectedRoomHasGeometry(false); }
+        const subset = createMeshForExpressIds(ifcModel, selectedExpressIds, materialToUse);
+        if (!subset) {
+          setSelectedRoomHasGeometry(false);
+          return;
+        }
+        if (materialToUse !== selectionMaterialRef.current && materialToUse.userData?.clone === undefined) {
+          subset.userData.customMaterial = materialToUse;
+        }
+        scene.add(subset);
+        selectedSubsetRef.current = subset;
+        const box = new THREE.Box3().setFromObject(subset);
+        const hasGeometry = !box.isEmpty();
+        setSelectedRoomHasGeometry(hasGeometry);
+        //if (hasGeometry) focusCameraOnBox(box, 1.45);
+      } catch { setSelectedRoomHasGeometry(false); }
     } else {
       setSelectedRoomHasGeometry(false);
     }
 
     if (!selectedRoom && modelBoxRef.current) focusCameraOnBox(modelBoxRef.current, 2.4);
-  }, [selectedRoom, selectedSpaceGlobalId, spaceFloorMap, roomToIfcCandidates, roomToGlobalIds, modelStatus, anomalyByRoom]);
+  // ✅ anomalyByRoom N'EST PAS dans les dépendances : on utilise anomalyByRoomRef
+  }, [selectedRoom, selectedSpaceGlobalId, spaceFloorMap, roomToIfcCandidates, roomToGlobalIds, modelStatus]);
 
   // ── Données dérivées ──────────────────────────────────────────
   const roomsOnFloor = useMemo(() => {
@@ -1053,7 +1070,6 @@ export function BuildingView() {
             <p className="mt-1 text-sm text-zinc-500">Données capteurs IoT en temps réel</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            {/* Badge anomalies global */}
             {anomalyByRoom.size > 0 && (
               <div className="flex items-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                 <AlertTriangle className="h-4 w-4" />
@@ -1090,13 +1106,15 @@ export function BuildingView() {
           {floorOptions.map(f => {
             const count      = countUniqueRooms(spaceFloorMap, f.key);
             const isActive   = selectedFloor === f.key;
-            // Nombre d'anomalies sur cet étage
             const floorRooms = spaceFloorMap.filter(s => s.storeyName === f.key).map(getSpaceRoomName);
             const floorAnomalyCount = floorRooms.filter(r => anomalyByRoom.has(r)).length;
             return (
               <button
                 key={f.key}
-                onClick={() => { setSelectedFloor(f.key); setSelectedRoom(null); setSelectedSpaceGlobalId(null); }}
+                onClick={() => {
+                  setSelectedFloor(f.key);
+                  selectRoom(null, null);
+                }}
                 className={`mb-3 flex w-full items-center justify-between rounded-2xl border p-4 text-left transition-all ${isActive ? 'border-zinc-300 bg-[#efe2ba] shadow-sm' : 'border-zinc-100 bg-zinc-50/60 hover:bg-zinc-100/80'}`}
               >
                 <div className="flex items-center gap-3">
@@ -1154,7 +1172,6 @@ export function BuildingView() {
                   <span className="text-xs text-zinc-400 whitespace-nowrap">{item.range}</span>
                 </div>
               ))}
-              {/* Légende anomalies */}
               <div className="border-t border-zinc-100 px-4 py-3">
                 <p className="mb-2 text-xs uppercase tracking-[0.2em] text-zinc-500">Anomalies</p>
                 {[
@@ -1200,7 +1217,7 @@ export function BuildingView() {
                   <p className="mt-1 text-sm text-zinc-500">Informations capteurs</p>
                 </div>
                 <button
-                  onClick={() => { setSelectedRoom(null); setSelectedSpaceGlobalId(null); }}
+                  onClick={() => selectRoom(null, null)}
                   className="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-sm text-zinc-600 transition hover:bg-zinc-100"
                 >✕</button>
               </div>
@@ -1265,7 +1282,7 @@ export function BuildingView() {
               )}
 
               <button
-                onClick={() => { setSelectedRoom(null); setSelectedSpaceGlobalId(null); }}
+                onClick={() => selectRoom(null, null)}
                 className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-2 text-sm text-zinc-600 transition hover:bg-zinc-100"
               >
                 <ArrowLeft className="h-4 w-4" />
@@ -1290,10 +1307,7 @@ export function BuildingView() {
                   return (
                     <div
                       key={r.roomName}
-                      onClick={() => {
-                        setSelectedRoom(r.roomName);
-                        setSelectedSpaceGlobalId(r.spaceGlobalIds[0] ?? null);
-                      }}
+                      onClick={() => selectRoom(r.roomName, r.spaceGlobalIds[0] ?? null)}
                       className={`cursor-pointer rounded-2xl border p-3 transition-all ${
                         isSelected
                           ? hasAnomaly
@@ -1364,4 +1378,4 @@ const SensorRow: React.FC<{ icon: React.ReactNode; label: string; value: string 
     </div>
     <span className="font-semibold text-zinc-800 text-sm">{value}</span>
   </div>
-); 
+);
