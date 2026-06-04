@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Sidebar } from './components/Sidebar';
 import DashboardView from './components/DashboardView';
-import  DashboardViewOccupant  from './components/DashboardViewOccupant';
+import DashboardViewOccupant from './components/DashboardViewOccupant';
 import { EnergyView } from './components/EnergyView';
 import { EnvironmentView } from './components/EnvironmentView';
 import { BuildingView } from './components/BuildingView';
@@ -13,16 +13,17 @@ import { AuthView } from './components/AuthView';
 import { ReservationView } from './components/ReservationView';
 import { RoomView } from './components/RoomView';
 import { QRCodeAdmin } from './components/QRCodeAdmin';
-import { decodeJwtPayload, isAuthenticated, isMaintenanceOnly } from '../utils/auth'; // ← AJOUT
-import { DigitalTwinServicesView } from '../app/components/DigitalTwinServicesView';
+import { EquipmentFaultsView } from './components/EquipmentFaultsView'; // ← AJOUT
+import { decodeJwtPayload, isAuthenticated, isMaintenanceOnly } from '../utils/auth';
+import { DigitalTwinServicesView } from './components/DigitalTwinServicesView';
 
 const QR_OCCUPANT_EMAIL = 'bb@example.com';
 const QR_OCCUPANT_PASSWORD = 'bb123';
 
 export default function App() {
-  const [authenticated, setAuthenticated] = useState(isAuthenticated); // ← lit le localStorage d'emblée
+  const [authenticated, setAuthenticated] = useState(isAuthenticated);
   const [activeView, setActiveView] = useState(
-    isMaintenanceOnly() ? 'alerts' : 'dashboard'                      // ← vue initiale selon le rôle
+    isMaintenanceOnly() ? 'alerts' : 'dashboard'
   );
 
   const maintenanceOnly = isMaintenanceOnly();
@@ -48,9 +49,7 @@ export default function App() {
           }),
         });
 
-        if (!res.ok) {
-          throw new Error(`QR login failed with status ${res.status}`);
-        }
+        if (!res.ok) throw new Error(`QR login failed with status ${res.status}`);
 
         const data = await res.json();
         localStorage.setItem('access_token', data.token);
@@ -75,7 +74,6 @@ export default function App() {
   }, []);
 
   const renderView = () => {
-    // Sécurité : si ROLE_MAINTENANCE tente d'accéder à une autre vue, on force alerts
     if (maintenanceOnly && activeView !== 'alerts') {
       return <AlertsView />;
     }
@@ -83,8 +81,8 @@ export default function App() {
     switch (activeView) {
       case 'dashboard':
         return <DashboardView onOpenRoom={(roomName) => setActiveView(`room-${roomName.toLowerCase()}`)} />;
-        case 'dashboard-occupant':
-        return <DashboardViewOccupant/>;
+      case 'dashboard-occupant':
+        return <DashboardViewOccupant />;
       case 'room-b109':
         return <RoomView roomName="B109" onBack={() => setActiveView('dashboard')} />;
       case 'energy':
@@ -97,6 +95,9 @@ export default function App() {
         return <AlertsView />;
       case 'alerts-anomalies':
         return <AlertsAnomalies />;
+      // ↓ Nouvelle route
+      case 'equipment-faults':
+        return <EquipmentFaultsView />;
       case 'analytics':
         return <AnalyticsView />;
       case 'occupancy':
@@ -105,10 +106,8 @@ export default function App() {
         return <ReservationView />;
       case 'qr-code-admin':
         return <QRCodeAdmin />;
-
       case 'digitalTwin':
         return <DigitalTwinServicesView />;
-        
       default:
         return <DashboardView onOpenRoom={(roomName) => setActiveView(`room-${roomName.toLowerCase()}`)} />;
     }
@@ -116,7 +115,7 @@ export default function App() {
 
   const handleAuthenticate = () => {
     setAuthenticated(true);
-    setActiveView(isMaintenanceOnly() ? 'alerts' : 'dashboard'); // ← recalcule après login
+    setActiveView(isMaintenanceOnly() ? 'alerts' : 'dashboard');
   };
 
   return (
@@ -133,5 +132,4 @@ export default function App() {
       </div>
     )
   );
-
 }

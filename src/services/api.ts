@@ -13,6 +13,135 @@ const MAPPING_URL = import.meta.env.VITE_MAPPING_URL || 'http://localhost:8003';
 export type AlertSeverity = 'CRITICAL' | 'WARNING' | 'INFO';
 export type AlertStatus   = 'ACTIVE' | 'ACKNOWLEDGED' | 'RESOLVED';
 
+
+
+
+// tebda hna 
+// ─── Equipment Fault Service (Node.js) ─────────────────────────────
+
+const EQUIPMENT_FAULT_URL =
+  import.meta.env.VITE_EQUIPMENT_FAULT_URL ||
+  'http://localhost:3000';
+
+export type EquipmentFaultSeverity =
+  | 'critical'
+  | 'warning'
+  | 'info';
+
+export type EquipmentFaultAlert = {
+  id: number;
+  timestamp: string;
+
+  unicast: number;
+
+  deviceName: string;
+  device_name?: string;
+
+  room?: string;
+  roomLong?: string;
+
+  room_long_name?: string;
+  room_global_id?: string;
+
+  type: string;
+  severity: EquipmentFaultSeverity;
+
+  message: string;
+
+  resolved: boolean;
+  count?: number;
+};
+
+export type EquipmentFaultResponse = {
+  count: number;
+  alerts: EquipmentFaultAlert[];
+};
+
+export type EquipmentFaultStats = {
+  total: number;
+  active: number;
+  resolved: number;
+
+  bySeverity: {
+    critical: number;
+    warning: number;
+    info: number;
+  };
+
+  byType: Record<string, number>;
+};
+
+async function equipmentFaultGet<T>(
+  path: string
+): Promise<T> {
+  const res = await fetch(
+    `${EQUIPMENT_FAULT_URL}${path}`
+  );
+
+  if (!res.ok) {
+    throw new Error(
+      `Equipment Fault API error ${res.status}`
+    );
+  }
+
+  return res.json();
+}
+
+async function equipmentFaultPatch<T>(
+  path: string
+): Promise<T> {
+  const res = await fetch(
+    `${EQUIPMENT_FAULT_URL}${path}`,
+    {
+      method: 'PATCH'
+    }
+  );
+
+  if (!res.ok) {
+    throw new Error(
+      `Equipment Fault API error ${res.status}`
+    );
+  }
+
+  return res.json();
+}
+
+// Alertes actives uniquement
+export const getEquipmentFaultAlerts =
+  (): Promise<EquipmentFaultResponse> =>
+    equipmentFaultGet(
+      '/api/alerts?resolved=false'
+    );
+
+// Toutes les alertes
+export const getAllEquipmentFaultAlerts =
+  (): Promise<EquipmentFaultResponse> =>
+    equipmentFaultGet('/api/alerts');
+
+// Statistiques
+export const getEquipmentFaultStats =
+  (): Promise<EquipmentFaultStats> =>
+    equipmentFaultGet('/api/alerts/stats');
+
+// Résoudre une alerte
+export const resolveEquipmentFaultAlert = (
+  id: number
+): Promise<{
+  success: boolean;
+  alert: EquipmentFaultAlert;
+}> =>
+  equipmentFaultPatch(
+    `/api/alerts/${id}/resolve`
+  );
+
+
+
+
+
+
+
+// toufa hna
+
 export type AlertDto = {
   id: number;
   equipmentId: string;

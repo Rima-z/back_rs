@@ -13,6 +13,7 @@ import {
   Network,
   TriangleAlert,
   QrCode,
+  ShieldAlert,          // ← icône Equipment Faults
 } from 'lucide-react';
 import { getRoles, logout, isMaintenanceOnly } from '../../utils/auth';
 
@@ -25,39 +26,31 @@ interface MenuItem {
   id: string;
   icon: React.ElementType;
   label: string;
-  /** If non-empty, item is only visible to users who have at least one of these roles.
-   *  If empty, item is visible to everyone. */
   allowedRoles: string[];
 }
 
 const ALL_MENU_ITEMS: MenuItem[] = [
-  { id: 'dashboard',   icon: LayoutDashboard, label: 'Dashboard',   allowedRoles: [] },
-  { id: 'room-b109',   icon: DoorOpen,        label: 'Salle B109',  allowedRoles: [] },
-  { id: 'energy',      icon: Zap,             label: 'Energy',      allowedRoles: [] },
-  { id: 'environment', icon: Thermometer,     label: 'Environment', allowedRoles: [] },
-  { id: 'occupancy',   icon: Users,           label: 'Occupancy',   allowedRoles: [] },
-  { id: 'reservation', icon: CalendarClock,   label: 'Reservation', allowedRoles: [] },
-  { id: 'qr-code-admin', icon: QrCode,        label: 'QR Code Admin', allowedRoles: [] },
-  { id: 'building',    icon: Building2,       label: 'Building',    allowedRoles: [] },
-
-  { id: 'digitalTwin', icon: Network, label: 'Digital Twin', allowedRoles: [] },
-
-  { id: 'alerts',      icon: Bell,            label: 'Alerts',      allowedRoles: [] }, // visible to all
-  { id: 'alerts-anomalies', icon: TriangleAlert, label: 'Anomalies', allowedRoles: [] },
-  { id: 'analytics',   icon: BarChart3,       label: 'Analytics',   allowedRoles: [] },
-  { id: 'dashboard-occupant',   icon: LayoutDashboard,       label: 'Dashboard Occupant',   allowedRoles: [] }
+  { id: 'dashboard',           icon: LayoutDashboard, label: 'Dashboard',          allowedRoles: [] },
+  { id: 'room-b109',           icon: DoorOpen,        label: 'Salle B109',         allowedRoles: [] },
+  { id: 'energy',              icon: Zap,             label: 'Energy',             allowedRoles: [] },
+  { id: 'environment',         icon: Thermometer,     label: 'Environment',        allowedRoles: [] },
+  { id: 'occupancy',           icon: Users,           label: 'Occupancy',          allowedRoles: [] },
+  { id: 'reservation',         icon: CalendarClock,   label: 'Reservation',        allowedRoles: [] },
+  { id: 'qr-code-admin',       icon: QrCode,          label: 'QR Code Admin',      allowedRoles: [] },
+  { id: 'building',            icon: Building2,       label: 'Building',           allowedRoles: [] },
+  { id: 'digitalTwin',         icon: Network,         label: 'Digital Twin',       allowedRoles: [] },
+  { id: 'alerts',              icon: Bell,            label: 'Alerts',             allowedRoles: [] },
+  { id: 'alerts-anomalies',    icon: TriangleAlert,   label: 'Anomalies',          allowedRoles: [] },
+  // ↓ Nouveau : Pannes équipements
+  { id: 'equipment-faults',    icon: ShieldAlert,     label: 'Pannes Équipements', allowedRoles: [] },
+  { id: 'analytics',           icon: BarChart3,       label: 'Analytics',          allowedRoles: [] },
+  { id: 'dashboard-occupant',  icon: LayoutDashboard, label: 'Dashboard Occupant', allowedRoles: [] },
 ];
-
 
 export function Sidebar({ activeView, onViewChange }: SidebarProps) {
   const roles = getRoles();
   const maintenanceOnly = isMaintenanceOnly();
 
-  /**
-   * Role-based filtering:
-   * - ROLE_MAINTENANCE (without admin): sees ONLY the Alerts page.
-   * - Everyone else: sees the full menu (further filtered by allowedRoles if set).
-   */
   const menuItems = maintenanceOnly
     ? ALL_MENU_ITEMS.filter(item => item.id === 'alerts')
     : ALL_MENU_ITEMS.filter(item =>
@@ -101,8 +94,6 @@ export function Sidebar({ activeView, onViewChange }: SidebarProps) {
 
         {/* Bottom controls */}
         <div className="pt-3 border-t border-zinc-300/60 flex flex-col items-center gap-3">
-
-          {/* Logout */}
           <button
             onClick={logout}
             className="size-11 rounded-2xl text-red-500 hover:bg-red-100 grid place-items-center transition-colors"
@@ -111,7 +102,6 @@ export function Sidebar({ activeView, onViewChange }: SidebarProps) {
             ⏻
           </button>
 
-          {/* Settings — hidden for maintenance-only users */}
           {!maintenanceOnly && (
             <button
               className="size-11 rounded-2xl text-zinc-500 hover:bg-white/70 hover:text-zinc-700 grid place-items-center transition-colors"
